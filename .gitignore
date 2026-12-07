@@ -1,0 +1,9 @@
+api_key.txt
+outputs/
+samples/
+__pycache__/
+*.pyc
+server.log
+server.err.log
+tts_test.json
+sing_test.json
