@@ -38,7 +38,8 @@ Applio 需要 `rvc/models/predictors/rmvpe.pt`(173M) 与 `embedders/contentvec/*
     set DAFEIYU_HOST=0.0.0.0
     .venv\Scripts\python.exe -u F:\AAA_git项目\packages\dafeiyu-voice-api\server.py
 
-首次调用 /v1/tts 时懒加载模型（约 40s），之后 ~4s/句；唱歌 ~17s/首。
+首次调用 /v1/tts 会懒加载模型：本机冷启动实测 **251.7s** 才返回首句，之后 ~4s/句；唱歌 ~17s/首。
+客户端（含手机 App）超时务必给到 300s，否则首句必被掐断。
 
 ## 4. 接口
 
@@ -61,6 +62,8 @@ Applio 需要 `rvc/models/predictors/rmvpe.pt`(173M) 与 `embedders/contentvec/*
 4. **w2v-bert-2.0 权重残包**：modelscope 把文件先放 `._____temp`，可能只落一部分（83M/2.3G），
    加载报 `SafetensorError: MetadataIncompleteBuffer`。→ 重新下完整文件并 `cp ._____temp/* .` 或硬链进去。
 5. **hf-mirror 有时不通**：加 `HTTPS_PROXY=http://127.0.0.1:7890` 直连 huggingface 下载。
+6. **手机端 401 不是网络问题**：能收到 `{"detail":"Invalid or missing API key..."}` 说明隧道和防火墙都已通，
+   只是请求头少了 `Bearer ` 前缀（只贴了 key 本体）。正确写法：`Authorization: Bearer <key>`。
 
 ## 6. 手机 / 局域网访问
 
