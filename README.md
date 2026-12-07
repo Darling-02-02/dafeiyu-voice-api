@@ -3,7 +3,24 @@
 给 [dafeiyu-voice-model](https://github.com/HeXiaoShu520/dafeiyu-voice-model) 模型包套的 HTTP 接口：
 说话走 **IndexTTS-2.5**（零样本克隆 + 情绪参考音频），唱歌走 **Applio / RVC v2**。
 
-状态：本机 RTX 4060 8GB 上实测通过（说话 ~4s/句，唱歌 ~17s/首）。
+状态：本机 RTX 4060 8GB 上实测通过（说话 ~4s/句，唱歌 ~17s/首；服务刚起后首句要等模型加载，最长 4 分钟，客户端超时给足 300s）。
+
+## 给客户端填什么（OpenAI 兼容）
+
+支持 OpenAI 的 `/v1/audio/speech`，所以任何"TTS 服务地址 + Key + 模型名"的客户端直接填：
+
+| 字段 | 值 |
+|---|---|
+| Base URL / 接口地址 | `http://<host>:8000/v1`（有的客户端要根地址，就去掉 `/v1`） |
+| API Key | 见 `api_key.txt` |
+| 模型 model | `dafeiyu` |
+
+    curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+      -H 'Content-Type: application/json' -H 'X-API-Key: <key>' \
+      -d '{"model":"dafeiyu","input":"你好呀","voice":"dafeiyu"}' -o out.wav
+
+`GET /v1/models` 返回 OpenAI 格式列表（`data[].id` = `dafeiyu` / `dafeiyu-sing`），客户端拉模型列表不会报错。
+唱歌不是 OpenAI 标准接口（要上传干声文件），只能用 `POST /v1/sing`。
 
 ## 启动
 

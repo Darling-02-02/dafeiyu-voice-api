@@ -114,19 +114,25 @@ async def health():
 async def models(x_api_key: str | None = Header(None),
                  authorization: str | None = Header(None)):
     check_auth(x_api_key, authorization)
-    return {"speaking": "IndexTTS-2.5 (dafeiyu_ref_merged + dafeiyu_emo_lively)",
-            "singing": "RVC v2 girl v8 50e (40k/ContentVec/RMVPE)"}
+    # OpenAI-compatible list (clients read data[].id) plus human-readable extras.
+    return {
+        "object": "list",
+        "data": [
+            {"id": "dafeiyu", "object": "model", "owned_by": "dafeiyu",
+             "description": "IndexTTS-2.5 speaking voice"},
+            {"id": "dafeiyu-sing", "object": "model", "owned_by": "dafeiyu",
+             "description": "RVC v2 singing voice (/v1/sing)"},
+        ],
+        "speaking": "IndexTTS-2.5 (dafeiyu_ref_merged + dafeiyu_emo_lively)",
+        "singing": "RVC v2 girl v8 50e (40k/ContentVec/RMVPE)",
+    }
 
 
 def public_url(name):
     return "/audio/" + name
 
 
-@app.post("/v1/tts")
-async def tts(req: TTSReq, raw: bool = Query(False),
-              x_api_key: str | None = Header(None),
-              authorization: str | None = Header(None)):
-    check_auth(x_api_key, authorization)
+async def _synth(req: TTSReq) -> Path:
     async with gpu_lock:
         engine = await asyncio.to_thread(get_tts)
         name = uuid.uuid4().hex + ".wav"
@@ -144,9 +150,46 @@ async def tts(req: TTSReq, raw: bool = Query(False),
             emo_alpha=req.emo_alpha, duration_factor=req.duration_factor,
             verbose=req.verbose, **kwargs,
         )
+    return out
+
+
+@app.post("/v1/tts")
+async def tts(req: TTSReq, raw: bool = Query(False),
+              x_api_key: str | None = Header(None),
+              authorization: str | None = Header(None)):
+    check_auth(x_api_key, authorization)
+    out = await _synth(req)
     if raw:
-        return FileResponse(out, media_type="audio/wav", filename=name)
-    return {"audio_url": public_url(name), "format": "wav", "text": req.text}
+        return FileResponse(out, media_type="audio/wav", filename=out.name)
+    return {"audio_url": public_url(out.name), "format": "wav", "text": req.text}
+
+
+class SpeechReq(BaseModel):
+    """OpenAI /v1/audio/speech body (subset)."""
+    model: str = "dafeiyu"
+    input: str = Field("", max_length=2000)
+    text: str | None = None
+    voice: str = "dafeiyu"
+    response_format: str = "wav"
+    speed: float = 1.0
+    lang: str = "ZH"
+    emo_alpha: float = 0.65
+
+
+@app.post("/v1/audio/speech")
+async def audio_speech(req: SpeechReq,
+                       x_api_key: str | None = Header(None),
+                       authorization: str | None = Header(None)):
+    """OpenAI-compatible TTS: returns raw audio bytes."""
+    check_auth(x_api_key, authorization)
+    text = (req.input or req.text or "").strip()
+    if not text:
+        raise HTTPException(422, "input is required")
+    speed = req.speed if req.speed and req.speed > 0 else 1.0
+    tr = TTSReq(text=text, lang=req.lang, emo_alpha=req.emo_alpha,
+                duration_factor=1.0 / speed)
+    out = await _synth(tr)
+    return FileResponse(out, media_type="audio/wav", filename=out.name)
 
 
 @app.post("/v1/sing")
